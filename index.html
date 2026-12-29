@@ -1,0 +1,17 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>비밀번호 확인</title><link rel="icon" href="data:,">
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0d1420;color:#eef2f8;font:16px/1.6 -apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}form{width:min(340px,86vw)}h1{font-size:21px;margin:0 0 6px}p{margin:0 0 16px;color:#aeb9ca}input,button{box-sizing:border-box;width:100%;font:inherit;padding:13px 14px;border-radius:9px;border:1px solid #3a475c}input{background:#172132;color:#fff}button{margin-top:10px;background:#2f6fed;border-color:#2f6fed;color:#fff;font-weight:700}button:disabled{opacity:.6}#m{min-height:26px;margin:12px 0 0;color:#ffb4a8}</style></head><body>
+<form id="f"><h1>비밀번호를 입력하세요</h1><p>안내받은 분만 볼 수 있습니다.</p><input id="p" type="password" autocomplete="current-password" aria-label="비밀번호" autofocus><button id="b">열기</button><p id="m" role="alert"></p></form>
+<script>
+const SALT='hIpoHtBcU0hKG9/1sfA6AA==',N=600000,$=i=>document.getElementById(i),say=t=>$('m').textContent=t,un=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const db=f=>new Promise((ok,no)=>{const q=indexedDB.open('lock',1);q.onupgradeneeded=()=>q.result.createObjectStore('k');q.onerror=()=>no(q.error);q.onsuccess=()=>{const t=q.result.transaction('k','readwrite'),r=f(t.objectStore('k'));t.oncomplete=()=>{q.result.close();ok(r.result)};t.onerror=()=>no(t.error)}});
+async function right(k){const r=await fetch('check.bin',{cache:'no-store'});if(!r.ok)throw Error('net');const b=await r.arrayBuffer();try{await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12),additionalData:new TextEncoder().encode('check')},k.aes,b.slice(12));return true}catch(e){return false}}
+async function go(){const n=+(sessionStorage.n||0);if(n>2){sessionStorage.n=0;throw Error('loop')}await navigator.serviceWorker.register('sw.js');await navigator.serviceWorker.ready;if(!navigator.serviceWorker.controller)await new Promise(r=>{navigator.serviceWorker.addEventListener('controllerchange',r,{once:true});setTimeout(r,3000)});sessionStorage.n=n+1;location.reload()}
+const can=window.isSecureContext&&'serviceWorker'in navigator&&window.indexedDB&&crypto.subtle;
+if(!can){$('b').disabled=true;say('이 앱의 창에서는 열 수 없습니다. 사파리나 크롬에서 주소를 열어 주세요.')}
+else db(s=>s.get('k')).then(async k=>{if(k&&k.until>Date.now()){if(await right(k))return go();await db(s=>s.delete('k'))}}).catch(()=>{});
+$('f').onsubmit=async e=>{e.preventDefault();if(!can)return;$('b').disabled=true;say('확인하는 중입니다.');try{
+  const m=await crypto.subtle.importKey('raw',new TextEncoder().encode($('p').value.trim()),'PBKDF2',false,['deriveBits']),x=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:un(SALT),iterations:N},m,512);
+  const k={aes:await crypto.subtle.importKey('raw',x.slice(0,32),'AES-GCM',false,['decrypt']),mac:await crypto.subtle.importKey('raw',x.slice(32),{name:'HMAC',hash:'SHA-256'},false,['sign']),until:Date.now()+864e5};
+  if(!await right(k)){say('비밀번호가 맞지 않습니다.');$('p').select();return}
+  await db(s=>s.put(k,'k'));sessionStorage.n=0;await go()}catch(e){say('열지 못했습니다. 새로고침한 뒤 다시 해 주세요.')}finally{$('b').disabled=false}};
+</script></body></html>
